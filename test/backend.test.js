@@ -9,9 +9,10 @@ test('zip extraction works and blocks path traversal', async () => {
   const files = await Z.extract(path.join(d, 'ok.zip'), path.join(d, 'out')); assert.strictEqual(fs.readFileSync(files[0], 'utf8'), 'hello');
   fs.writeFileSync(path.join(d, 'bad.zip'), Core.makeZip([{ name: '../evil.txt', data: 'x' }]));
   await assert.rejects(Z.extract(path.join(d, 'bad.zip'), path.join(d, 'out2')), /Unsafe path/);
-  // deflate (made by python)
-  execFileSync('python3', ['-c', `import zipfile;z=zipfile.ZipFile('${d}/df.zip','w',zipfile.ZIP_DEFLATED);z.writestr('x/y.bin','abc'*5000);z.close()`]);
-  const f2 = await Z.extract(path.join(d, 'df.zip'), path.join(d, 'out3')); assert.strictEqual(fs.statSync(f2[0]).size, 15000);
+  // deflate-compressed entries (made by python when available; Windows runners have `python`)
+  const py = "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED);z.writestr('x/y.bin','abc'*5000);z.close()";
+  let made = false; for (const exe of ['python3', 'python']) { try { execFileSync(exe, ['-c', py, path.join(d, 'df.zip')], { stdio: 'ignore' }); made = true; break; } catch { } }
+  if (made) { const f2 = await Z.extract(path.join(d, 'df.zip'), path.join(d, 'out3')); assert.strictEqual(fs.statSync(f2[0]).size, 15000); }
 });
 
 test('downloader resumes after interruption and verifies sha256', async () => {
