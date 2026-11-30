@@ -9,9 +9,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     env:
-      TS_DATA_DIR: ${{ runner.temp }}\tsdata
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - name: Set data folder
+        shell: pwsh
+        run: echo "TS_DATA_DIR=$env:RUNNER_TEMP\tsdata" >> $env:GITHUB_ENV
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
