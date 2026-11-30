@@ -1,0 +1,55 @@
+name: Build Windows installer
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TS_DATA_DIR: ${{ runner.temp }}\tsdata
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Fetch pinned engines, FFmpeg and model hashes
+        run: node scripts/fetch-vendor.js
+      - name: Real engine check (downloads the model, verifies SHA-256, transcribes a real recording)
+        env: { TS_SMOKE_OUT: '${{ runner.temp }}\engine-check.json', TS_VERBOSE: '1' }
+        run: node scripts/ci-engine-check.js
+      - name: Build installer
+        run: npm run dist
+      - name: Install silently and run the installed app's self-check
+        shell: pwsh
+        env: { TS_SMOKE_OUT: '${{ runner.temp }}\installed-smoke.json' }
+        run: |
+          $setup = Get-ChildItem dist -Filter "Transcription-Studio-Setup-*.exe" | Select-Object -First 1
+          Write-Host "Installer: $($setup.Name) $([math]::Round($setup.Length/1MB)) MB"
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Transcription Studio.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Installed application not found" }
+          Write-Host "Installed at $($exe.FullName)"
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke-test' -Wait -PassThru
+          Get-Content $env:TS_SMOKE_OUT
+          if ($p.ExitCode -ne 0) { throw "Installed app self-check failed (exit $($p.ExitCode))" }
+          $uninst = Get-ChildItem (Split-Path $exe.FullName) -Filter "Uninstall*.exe" | Select-Object -First 1
+          Write-Host "Uninstaller present: $([bool]$uninst)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            ${{ runner.temp }}\engine-check.json
+            ${{ runner.temp }}\installed-smoke.json
+            vendor/manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/Transcription-Studio-Setup-*.exe

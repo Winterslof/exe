@@ -1,0 +1,45 @@
+{
+  "name": "transcription-studio",
+  "productName": "Transcription Studio",
+  "version": "0.1.0",
+  "description": "Local, private speech transcription, word alignment and subtitle editing for Windows.",
+  "main": "main/main.js",
+  "author": "Transcription Studio",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/backend.test.js test/core.test.js",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "app.transcriptionstudio.desktop",
+    "productName": "Transcription Studio",
+    "artifactName": "Transcription-Studio-Setup-${version}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main/**/*", "renderer/**/*", "shared/**/*", "package.json"],
+    "extraResources": [
+      { "from": "vendor/whisper-cpu", "to": "bin/whisper-cpu" },
+      { "from": "vendor/ffmpeg", "to": "bin/ffmpeg" },
+      { "from": "vendor/manifest.json", "to": "manifest.json" },
+      { "from": "vendor/selftest.wav", "to": "selftest.wav" },
+      { "from": "vendor/licenses", "to": "licenses" }
+    ],
+    "asar": true,
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Transcription Studio"
+    }
+  }
+}
