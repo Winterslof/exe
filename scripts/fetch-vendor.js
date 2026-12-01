@@ -12,11 +12,16 @@ const walk = (d, name) => { for (const e of fs.readdirSync(d, { withFileTypes: t
 (async () => {
   const man = { generated: new Date().toISOString(), models: {} };
   // 1. whisper.cpp release
-  const rel = await j('https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest', gh);
-  console.log('whisper.cpp release', rel.tag_name, rel.assets.map((a) => a.name).join(', '));
-  const cpuA = rel.assets.find((a) => /^whisper-bin-x64\.zip$/.test(a.name));
-  if (!cpuA) throw new Error('No CPU x64 asset in whisper.cpp release ' + rel.tag_name);
-  const cudaAs = rel.assets.filter((a) => /^whisper-cublas-[\d.]+-bin-x64\.zip$/.test(a.name)).sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }));
+  // The newest release does not always carry Windows binaries, so scan recent releases and report what each ships.
+  const rels = (await j('https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=40', gh)).filter((r) => !r.draft);
+  rels.slice(0, 15).forEach((r) => console.log('release', r.tag_name, r.published_at && r.published_at.slice(0, 10), 'assets:', r.assets.map((a) => a.name).join(', ') || '(none)'));
+  const isCpu = (a) => /^whisper-bin-x64\.zip$/i.test(a.name) || (/win.*x64.*\.zip$/i.test(a.name) && !/cublas|cuda|blas|vulkan|opencl/i.test(a.name));
+  const rel = rels.find((r) => r.assets.some(isCpu));
+  if (!rel) throw new Error('None of the last ' + rels.length + ' whisper.cpp releases ships a Windows x64 CPU zip; see the release list above.');
+  const cpuA = rel.assets.find(isCpu);
+  console.log('Using whisper.cpp', rel.tag_name, cpuA.name);
+  const cudaRel = rels.find((r) => r.assets.some((a) => /cublas-12.*x64\.zip$/i.test(a.name))) || rels.find((r) => r.assets.some((a) => /cublas.*x64\.zip$/i.test(a.name)));
+  const cudaAs = cudaRel ? cudaRel.assets.filter((a) => /cublas.*x64\.zip$/i.test(a.name)).sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true })) : [];
   const tmp = path.join(V, '_tmp'); fs.mkdirSync(tmp);
   const cpuZip = await dl(cpuA.browser_download_url, path.join(tmp, cpuA.name)); untar(cpuZip, path.join(V, 'whisper-cpu'));
   man.whisper = { tag: rel.tag_name, cpu: { asset: cpuA.name, sha256: sha(cpuZip) } };

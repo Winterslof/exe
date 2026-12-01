@@ -66,7 +66,7 @@ test('media + full pipeline with a stand-in engine', { skip: !ff }, async () => 
   const model = path.join(root, 'Models', 'm.bin'); fs.writeFileSync(model, 'x'); const caps = await ASR.capabilities(eng); assert.ok(caps.ok && caps.vad && caps.splitOnWord && caps.noGpu);
   const ctx = { root, asciiRoot: root, resDir: d, manifest: {}, registry: new R.Registry(path.join(root, 'Settings', 'registry.json')), projects: new Projects(root), store: new JsonStore(path.join(root, 'Settings')) };
   ctx.setup = new Setup(ctx); ctx.setup.state = { done: true, profile: { minFreeMBToStart: 1 }, engine: { backend: 'cpu', exe: eng, caps, cpuExe: eng, cpuCaps: caps, model: 'test', modelPath: model, threads: 2 } };
-  ctx.store.put('corrections', { id: 'c1', from: 'jon', to: 'Yiannis', lang: 'el' });
+  ctx.store.put('corrections', { id: 'c1', from: 'jon', to: 'Yiannis', lang: 'el', scope: 'language' });
   const events = []; const proj = await pipeline.processFile(ctx, { srcPath: src, name: 'Test Show', lang: 'auto' }, (e) => events.push(e), new AbortController().signal);
   assert.strictEqual(proj.lang, 'el'); assert.strictEqual(proj.processing.languageSource, 'detected'); assert.strictEqual(proj.processing.prompt, 'Yiannis');
   const text = proj.lines.map((l) => Core.lineText(l, 'orig')).join(' '); assert.match(text, /ask not what your country can do for you\./); assert.ok(proj.lines.some((l) => l.words.some((w) => w.kind === 'sound')));
@@ -80,3 +80,12 @@ test('media + full pipeline with a stand-in engine', { skip: !ff }, async () => 
   const ac = new AbortController(); ac.abort(); await assert.rejects(pipeline.processFile(ctx, { srcPath: src, name: 'x', lang: 'el' }, () => { }, ac.signal), /Cancelled/);
 });
 test('memory helper reports sane values', async () => { assert.ok(MEM.freeMB() > 0 && MEM.totalMB() >= MEM.freeMB()); assert.strictEqual(await MEM.waitForMemory(1), true); });
+
+test('correction memory scopes', () => {
+  const c = (id, from, to, scope, extra = {}) => ({ id, from, to, lang: 'el', scope, ...extra });
+  const mem = [c(1, 'jon', 'Yiannis', 'language'), c(2, 'teh', 'the', 'auto'), c(3, 'foo', 'Foo', 'auto'), c(4, 'foo', 'Foo', 'auto'), c(5, 'x', 'Y', 'once'), c(6, 'p', 'P', 'project', { pid: 'a' }), c(7, 'off', 'Off', 'global', { disabled: true })];
+  const r = Core.memoryRules(mem, 'el', 'b'); assert.strictEqual(r.get('jon'), 'Yiannis'); assert.strictEqual(r.get('foo'), 'Foo');
+  assert.ok(!r.has('teh') && !r.has('x') && !r.has('p') && !r.has('off'));
+  assert.ok(Core.memoryRules(mem, 'el', 'a').has('p')); assert.ok(!Core.memoryRules(mem, 'en', 'a').has('jon'));
+  assert.strictEqual(Core.promptTerms(mem, 'el', 'b'), 'Yiannis, Foo');
+});

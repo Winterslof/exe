@@ -362,6 +362,36 @@ const Core = (() => {
     return out;
   }
 
+
+  /* ---------- correction memory ----------
+     scope: 'auto' (reusable once the same fix was made twice), 'global', 'language', 'project', 'once' (never reused). */
+  const bare = (s) => String(s).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  function eligibleCorrections(corr, lang, pid) {
+    const autoCount = new Map();
+    corr.forEach((c) => { if (!c.disabled && (c.scope || 'auto') === 'auto') { const k = c.from + '\u0000' + c.to; autoCount.set(k, (autoCount.get(k) || 0) + 1); } });
+    const seen = new Set(), out = [];
+    for (const c of corr) {
+      if (c.disabled || !c.from || !c.to) continue; const sc = c.scope || 'auto';
+      let ok = false;
+      if (sc === 'global') ok = true;
+      else if (sc === 'language') ok = !lang || c.lang === lang;
+      else if (sc === 'project') ok = !!pid && c.pid === pid;
+      else if (sc === 'auto') ok = autoCount.get(c.from + '\u0000' + c.to) >= 2 && (!lang || c.lang === lang || c.lang === 'und');
+      if (ok) { const k = c.from + '\u0000' + c.to; if (!seen.has(k)) { seen.add(k); out.push(c); } }
+    }
+    return out;
+  }
+  function memoryRules(corr, lang, pid) { // single-word substitutions for imports and re-processing
+    const m = new Map();
+    eligibleCorrections(corr, lang, pid).forEach((c) => { if (/\s/.test(c.from.trim()) || /\s/.test(c.to.trim())) return; const f = bare(c.from).toLowerCase(), t = bare(c.to); if (f && t && bare(c.from) !== t) m.set(f, t); });
+    return m;
+  }
+  function promptTerms(corr, lang, pid) { // vocabulary hint for the recogniser's initial prompt (names, terms) — a decoding hint, not training
+    const seen = new Set(), terms = [];
+    eligibleCorrections(corr, lang, pid).forEach((c) => { const t = c.to.trim(); if (t.length <= 40 && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); terms.push(t); } });
+    const s = terms.slice(-40).join(', '); return s.length > 220 ? s.slice(0, 220) : s;
+  }
+
   /* ---------- language ---------- */
   function detectScript(text) {
     const sets = { el: /[Ͱ-Ͽἀ-῿]/g, ru: /[Ѐ-ӿ]/g, ar: /[؀-ۿ]/g, he: /[֐-׿]/g, ja: /[぀-ヿ]/g, zh: /[一-鿿]/g, ko: /[가-힯]/g, th: /[฀-๿]/g, hi: /[ऀ-ॿ]/g, bn: /[ঀ-৿]/g, ta: /[஀-௿]/g, ka: /[Ⴀ-ჿ]/g, hy: /[԰-֏]/g };
@@ -374,6 +404,6 @@ const Core = (() => {
   const LANGS = [['en','English'],['el','Greek'],['fr','French'],['es','Spanish'],['de','German'],['it','Italian'],['pt','Portuguese'],['nl','Dutch'],['sv','Swedish'],['no','Norwegian'],['da','Danish'],['fi','Finnish'],['pl','Polish'],['cs','Czech'],['sk','Slovak'],['hu','Hungarian'],['ro','Romanian'],['bg','Bulgarian'],['sr','Serbian'],['hr','Croatian'],['sl','Slovenian'],['uk','Ukrainian'],['ru','Russian'],['be','Belarusian'],['lt','Lithuanian'],['lv','Latvian'],['et','Estonian'],['tr','Turkish'],['az','Azerbaijani'],['ka','Georgian'],['hy','Armenian'],['he','Hebrew'],['ar','Arabic'],['fa','Persian'],['ur','Urdu'],['hi','Hindi'],['bn','Bengali'],['ta','Tamil'],['te','Telugu'],['mr','Marathi'],['gu','Gujarati'],['pa','Punjabi'],['ne','Nepali'],['si','Sinhala'],['th','Thai'],['vi','Vietnamese'],['id','Indonesian'],['ms','Malay'],['tl','Filipino'],['zh','Chinese (Mandarin)'],['yue','Cantonese'],['ja','Japanese'],['ko','Korean'],['mn','Mongolian'],['kk','Kazakh'],['uz','Uzbek'],['sw','Swahili'],['am','Amharic'],['yo','Yoruba'],['ha','Hausa'],['zu','Zulu'],['af','Afrikaans'],['sq','Albanian'],['mk','Macedonian'],['bs','Bosnian'],['is','Icelandic'],['ga','Irish'],['cy','Welsh'],['mt','Maltese'],['ca','Catalan'],['eu','Basque'],['gl','Galician'],['la','Latin'],['eo','Esperanto'],['mixed','Mixed / multiple']];
   const langName = (c) => c === 'und' ? 'Not set' : (LANGS.find(l => l[0] === c) || [c, c])[1];
 
-  return { crc32, makeZip, uid, clamp, r3, fmt, fmtShort, fmtAss, parseTime, tokenizeLine, weight, envelope, detectVoiced, alignLines, evenLineWords, retimeLineText, parseCues, cuesToLines, linesFromJSON, validatePayload, lineText, cuesFor, toSRT, toVTT, toTXT, toASS, toJSONExport, bilingualTXT, wer, cer, boundaryError, detectScript, LANGS, langName, hexToAss };
+  return { eligibleCorrections, memoryRules, promptTerms, bare, crc32, makeZip, uid, clamp, r3, fmt, fmtShort, fmtAss, parseTime, tokenizeLine, weight, envelope, detectVoiced, alignLines, evenLineWords, retimeLineText, parseCues, cuesToLines, linesFromJSON, validatePayload, lineText, cuesFor, toSRT, toVTT, toTXT, toASS, toJSONExport, bilingualTXT, wer, cer, boundaryError, detectScript, LANGS, langName, hexToAss };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

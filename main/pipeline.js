@@ -14,14 +14,7 @@ const { atomicWrite } = require('./projects');
 const safe = (s) => String(s || 'recording').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'recording';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function promptFromMemory(corrections, lang) {
-  const terms = []; const seen = new Set();
-  for (const c of corrections) {
-    if (c.disabled || c.scope === 'once') continue; if (c.lang && lang && c.lang !== lang && c.lang !== 'und') continue;
-    const t = String(c.to || '').trim(); if (!t || t.length > 40 || seen.has(t.toLowerCase())) continue; seen.add(t.toLowerCase()); terms.push(t);
-  }
-  const s = terms.slice(-40).join(', '); return s.length > 220 ? s.slice(0, 220) : s;
-}
+function promptFromMemory(corrections, lang, pid) { return Core.promptTerms(corrections, lang, pid); }
 
 function writeExports(root, project) {
   const dir = path.join(root, 'Exports', safe(project.name) + '-' + project.id.slice(0, 4)); fs.mkdirSync(dir, { recursive: true });
@@ -76,7 +69,7 @@ async function processFile(ctx, req, emit, signal) {
   }
 
   const plan = M.chunkPlan(an.env, an.duration, 900);
-  const corrections = store.all('corrections'); const prompt = promptFromMemory(corrections, lang);
+  const corrections = store.all('corrections'); const prompt = promptFromMemory(corrections, lang, id);
   const cdir = path.join(pdir, 'chunks'); fs.mkdirSync(cdir, { recursive: true });
   const paramsHash = crypto.createHash('sha1').update(JSON.stringify({ m: eng.model, lang, prompt, plan })).digest('hex').slice(0, 12);
   let words = [], detected = lang, threads = eng.threads, norm = 0, minFree = Infinity, resumed = 0;
