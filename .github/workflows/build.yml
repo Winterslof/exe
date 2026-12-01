@@ -55,3 +55,11 @@ jobs:
         with:
           name: installer
           path: dist/Transcription-Studio-Setup-*.exe
+      - name: Publish to the Releases page
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter "Transcription-Studio-Setup-*.exe" | Select-Object -First 1
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          $tag = "build-$env:GITHUB_RUN_NUMBER"
+          $notes = "Unsigned Windows installer (Windows will show 'Unknown publisher': More info > Run anyway).`n`nSHA-256: $hash`n`nCI verified: unit tests, real whisper.cpp transcription of a recorded sample, silent install and packaged-app self-check on a Windows runner. Not yet verified on a physical Dell G3 3590."
+          gh release create $tag $setup.FullName --title "Transcription Studio build $env:GITHUB_RUN_NUMBER" --notes "$notes" --latest
