@@ -5,6 +5,11 @@ const V = path.join(__dirname, '..', 'vendor'); fs.rmSync(V, { recursive: true, 
 const gh = { headers: { 'User-Agent': 'ts-build', Accept: 'application/vnd.github+json', ...(process.env.GITHUB_TOKEN ? { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN } : {}) } };
 const j = async (u, h) => { const r = await fetch(u, h); if (!r.ok) throw new Error(u + ' -> HTTP ' + r.status); return r.json(); };
 async function dl(url, dest) { const r = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'ts-build' } }); if (!r.ok) throw new Error(url + ' -> HTTP ' + r.status); fs.writeFileSync(dest, Buffer.from(await r.arrayBuffer())); return dest; }
+function ghDownload(repo, tag, name, dir) { // uses the runner's authenticated gh CLI; direct HTTP downloads of release assets proved unreliable in CI
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync('gh', ['release', 'download', tag, '-R', repo, '-p', name, '-D', dir, '--clobber'], { stdio: 'inherit', env: { ...process.env, GH_TOKEN: process.env.GITHUB_TOKEN } });
+  return path.join(dir, name);
+}
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const untar = (zip, dir) => { fs.mkdirSync(dir, { recursive: true }); execFileSync('tar', ['-xf', zip, '-C', dir], { stdio: 'inherit' }); };
 const walk = (d, name) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { const r = walk(p, name); if (r) return r; } else if (e.name.toLowerCase() === name) return p; } return null; };
@@ -20,17 +25,18 @@ const walk = (d, name) => { for (const e of fs.readdirSync(d, { withFileTypes: t
   if (!rel) throw new Error('None of the last ' + rels.length + ' whisper.cpp releases ships a Windows x64 CPU zip; see the release list above.');
   const cpuA = rel.assets.find(isCpu);
   console.log('Using whisper.cpp', rel.tag_name, cpuA.name);
-  const cudaRel = rels.find((r) => r.assets.some((a) => /cublas-12.*x64\.zip$/i.test(a.name))) || rels.find((r) => r.assets.some((a) => /cublas.*x64\.zip$/i.test(a.name)));
-  const cudaAs = cudaRel ? cudaRel.assets.filter((a) => /cublas.*x64\.zip$/i.test(a.name)).sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true })) : [];
+  const isCuda = (a) => /(cublas|cuda)/i.test(a.name) && /x64\.zip$/i.test(a.name) && !/arm64/i.test(a.name);
+  const cudaRel = rel.assets.some(isCuda) ? rel : rels.find((r) => r.assets.some(isCuda));
+  const cudaAs = cudaRel ? cudaRel.assets.filter(isCuda).sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true })) : [];
   const tmp = path.join(V, '_tmp'); fs.mkdirSync(tmp);
-  const cpuZip = await dl(cpuA.browser_download_url, path.join(tmp, cpuA.name)); untar(cpuZip, path.join(V, 'whisper-cpu'));
+  const cpuZip = ghDownload('ggml-org/whisper.cpp', rel.tag_name, cpuA.name, tmp); untar(cpuZip, path.join(V, 'whisper-cpu'));
   man.whisper = { tag: rel.tag_name, cpu: { asset: cpuA.name, sha256: sha(cpuZip) } };
   // CUDA 12.x preferred (matches current NVIDIA drivers); runtime falls back to CPU if the driver is too old.
-  const cu = cudaAs.find((a) => /cublas-12/.test(a.name)) || cudaAs[0];
-  if (cu) { const hash = (cu.digest || '').replace('sha256:', '') || sha(await dl(cu.browser_download_url, path.join(tmp, cu.name))); man.whisper.cuda = { asset: cu.name, url: cu.browser_download_url, size: cu.size, sha256: hash, license: 'MIT (whisper.cpp); NVIDIA CUDA runtime redistributable under NVIDIA EULA' }; }
+  const cu = cudaAs.find((a) => /-12\./.test(a.name)) || cudaAs[0];
+  if (cu) { const hash = (cu.digest || '').replace('sha256:', '') || sha(ghDownload('ggml-org/whisper.cpp', cudaRel.tag_name, cu.name, tmp)); man.whisper.cuda = { asset: cu.name, url: cu.browser_download_url, size: cu.size, sha256: hash, license: 'MIT (whisper.cpp); NVIDIA CUDA runtime redistributable under NVIDIA EULA' }; }
   // 2. FFmpeg LGPL build (decode/resample only; no GPL components)
   const ffUrl = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip';
-  const ffZip = await dl(ffUrl, path.join(tmp, 'ffmpeg.zip')); untar(ffZip, path.join(tmp, 'ff'));
+  const ffZip = ghDownload('BtbN/FFmpeg-Builds', 'latest', 'ffmpeg-master-latest-win64-lgpl.zip', tmp); untar(ffZip, path.join(tmp, 'ff'));
   fs.mkdirSync(path.join(V, 'ffmpeg'), { recursive: true }); fs.mkdirSync(path.join(V, 'licenses'), { recursive: true });
   for (const n of ['ffmpeg.exe', 'ffprobe.exe']) { const p = walk(path.join(tmp, 'ff'), n); if (!p) throw new Error('missing ' + n); fs.copyFileSync(p, path.join(V, 'ffmpeg', n)); }
   const ffLic = walk(path.join(tmp, 'ff'), 'license.txt'); if (ffLic) fs.copyFileSync(ffLic, path.join(V, 'licenses', 'FFmpeg-LICENSE.txt'));
