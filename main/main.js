@@ -69,6 +69,7 @@ function handlers() {
     catch (e) { const cancelled = /Cancelled/.test(e.message); emit({ type: 'pipeline', id: req.id, error: cancelled ? null : e.message, cancelled }); log('pipeline error: ' + e.message); throw e; }
     finally { current = null; }
   });
+  h('media:probe', async (p) => { if (!p || !fs.existsSync(p)) throw new Error('That file could not be found.'); const i = await M.probe(M.tools(ctx.resDir), p); return { durationSec: i.durationSec, video: !!i.video, audio: i.audio, sizeBytes: i.sizeBytes }; });
   h('pipeline:cancel', () => { if (current) current.abort(); return true; });
   h('projects:list', () => ctx.projects.list());
   h('projects:open', (id) => {
@@ -85,7 +86,7 @@ function handlers() {
   h('dataset:save', (id, meta) => {
     const { project } = ctx.projects.load(id); const did = meta.id || Core.uid(); const dir = path.join(ctx.root, 'Datasets', did); fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(ctx.projects.folder(id), 'audio.wav'), path.join(dir, 'audio.wav'));
-    const entry = { id: did, name: meta.name || project.name, notes: meta.notes || '', lang: project.lang, verified: !!meta.verified, createdAt: meta.createdAt || Date.now(), updatedAt: Date.now(), engine: project.engine, hyp: project.hyp, audio: path.join(dir, 'audio.wav'), project: { name: project.name, kind: project.kind, lang: project.lang, duration: project.duration, lines: project.lines, alignMethod: project.alignMethod } };
+    const entry = { id: did, projectId: id, name: meta.name || project.name, notes: meta.notes || '', lang: project.lang, verified: !!meta.verified, createdAt: meta.createdAt || Date.now(), updatedAt: Date.now(), engine: project.engine, hyp: project.hyp, audio: path.join(dir, 'audio.wav'), project: { name: project.name, kind: project.kind, lang: project.lang, duration: project.duration, lines: project.lines, alignMethod: project.alignMethod } };
     ctx.store.put('datasets', entry); return entry;
   });
   h('dataset:export', async () => {

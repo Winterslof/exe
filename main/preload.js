@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   pickFile: () => inv('dialog:open'),
   pathForFile: (f) => webUtils.getPathForFile(f),
   startPipeline: (req) => inv('pipeline:start', req),
+  probe: (p) => inv('media:probe', p),
   cancelPipeline: () => inv('pipeline:cancel'),
   projects: { list: () => inv('projects:list'), open: (id) => inv('projects:open', id), save: (p) => inv('projects:save', p), remove: (id) => inv('projects:remove', id), peaks: (id) => inv('projects:peaks', id), proxy: (id) => inv('projects:proxy', id), writeExports: (id, opts) => inv('projects:exports', id, opts), mediaUrl: (id, kind) => inv('projects:mediaUrl', id, kind) },
   store: { all: (n) => inv('store:all', n), put: (n, r) => inv('store:put', n, r), del: (n, id) => inv('store:del', n, id), clear: (n) => inv('store:clear', n) },
