@@ -30,6 +30,8 @@ const walk = (d, name) => { for (const e of fs.readdirSync(d, { withFileTypes: t
   const cudaAs = cudaRel ? cudaRel.assets.filter(isCuda).sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true })) : [];
   const tmp = path.join(V, '_tmp'); fs.mkdirSync(tmp);
   const cpuZip = ghDownload('ggml-org/whisper.cpp', rel.tag_name, cpuA.name, tmp); untar(cpuZip, path.join(V, 'whisper-cpu'));
+  // keep only the CLI and the DLLs it loads (the release also ships ~20 test/demo executables)
+  { const rd = path.join(V, 'whisper-cpu'); const walkRm = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const p = path.join(d, e.name); if (e.isDirectory()) walkRm(p); else if (/\.exe$/i.test(e.name) && e.name.toLowerCase() !== 'whisper-cli.exe') fs.rmSync(p); else if (/^(parakeet|llama|sdl2)/i.test(e.name)) fs.rmSync(p); }); walkRm(rd); }
   const list = (d, base = d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? list(path.join(d, e.name), base) : [path.relative(base, path.join(d, e.name)) + ' (' + fs.statSync(path.join(d, e.name)).size + ')']);
   console.log('whisper-cpu contents:\n  ' + list(path.join(V, 'whisper-cpu')).join('\n  '));
   man.whisper = { tag: rel.tag_name, cpu: { asset: cpuA.name, sha256: sha(cpuZip) } };

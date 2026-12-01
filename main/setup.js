@@ -33,7 +33,7 @@ class Setup {
       if (hw.disk && hw.disk.freeGB < 4) throw new Error('Not enough free disk space: about ' + hw.disk.freeGB + ' GB free, at least 4 GB is needed for the speech model.');
 
       step(2, 'Verifying bundled engine');
-      const cpuExe = ASR.findExe(path.join(ctx.resDir, 'bin', 'whisper-cpu'));
+      const cpuExe = ASR.findExe(R.binDir(ctx.resDir, 'whisper-cpu'));
       if (!cpuExe) throw new Error('The bundled speech engine is missing from this installation. Please reinstall.');
       const caps = await ASR.capabilities(cpuExe);
       if (!caps.ok) throw new Error('The bundled speech engine did not start on this computer. ' + caps.helpText);

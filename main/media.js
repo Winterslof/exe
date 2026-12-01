@@ -7,10 +7,8 @@ const Core = require('../shared/core.js');
 
 function tools(resDir) {
   const exe = process.platform === 'win32' ? '.exe' : '';
-  return {
-    ffmpeg: process.env.TS_FFMPEG || path.join(resDir, 'bin', 'ffmpeg', 'ffmpeg' + exe),
-    ffprobe: process.env.TS_FFPROBE || path.join(resDir, 'bin', 'ffmpeg', 'ffprobe' + exe),
-  };
+  const dir = require('./resources').binDir(resDir, 'ffmpeg');
+  return { ffmpeg: process.env.TS_FFMPEG || path.join(dir, 'ffmpeg' + exe), ffprobe: process.env.TS_FFPROBE || path.join(dir, 'ffprobe' + exe) };
 }
 
 function probe(t, file) {

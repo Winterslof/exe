@@ -90,4 +90,6 @@ function asciiRoot(root) {
     fs.symlinkSync(root, alias, 'junction'); return alias;
   } catch { return null; }
 }
-module.exports = { asciiRoot, dataRoot, ensureDirs, loadManifest, Registry, download, sha256File, SUBDIRS };
+// Bundled tools live in resources/bin/<name> when packaged, and vendor/<name> in a development checkout.
+function binDir(resDir, name) { const a = path.join(resDir, 'bin', name); return fs.existsSync(a) ? a : path.join(resDir, name); }
+module.exports = { binDir, asciiRoot, dataRoot, ensureDirs, loadManifest, Registry, download, sha256File, SUBDIRS };
